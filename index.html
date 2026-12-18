@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Magnetic Core Memory — Interactive 3D Physics Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#05070c; --panel:rgba(10,14,22,.82); --line:rgba(148,184,255,.22);
+    --txt:#e8eef7; --dim:#8fa3bd; --amber:#ffb35c; --cyan:#6ee7d8; --red:#ff7a66; --blue:#6ea8ff;
+    --mono:'IBM Plex Mono',monospace; --sans:'Space Grotesk',sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:radial-gradient(1200px 800px at 50% 30%,#131b2c 0%,#05070c 60%);color:var(--txt);font-family:var(--sans);overflow-x:hidden}
+  #scene{position:fixed;inset:0;z-index:1}
+  #scene canvas{display:block}
+  #vignette{position:fixed;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+  #annoSvg{position:fixed;inset:0;z-index:3;pointer-events:none;width:100%;height:100%}
+  #annoLabel{position:fixed;z-index:4;pointer-events:none;font-family:var(--mono);font-size:11px;letter-spacing:.1em;color:var(--cyan);background:rgba(6,12,18,.78);border:1px solid rgba(110,231,216,.35);padding:3px 8px;border-radius:3px;transform:translate(-50%,-170%);white-space:nowrap;opacity:0;transition:opacity .3s}
+
+  header{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;justify-content:space-between;align-items:flex-start;padding:16px 22px;pointer-events:none}
+  header .brand{pointer-events:auto}
+  header .brand .kicker{font-family:var(--mono);font-size:10px;letter-spacing:.35em;color:var(--amber)}
+  header .brand h1{font-size:20px;font-weight:700;letter-spacing:.04em;line-height:1.15;text-shadow:0 2px 14px rgba(0,0,0,.8);text-transform:uppercase}
+  header .brand p{font-size:11.5px;color:var(--dim);font-family:var(--mono);letter-spacing:.06em}
+  .controls{pointer-events:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center;max-width:560px}
+  .btn{appearance:none;border:1px solid var(--line);background:rgba(10,16,26,.8);color:var(--txt);font-family:var(--mono);font-size:11px;letter-spacing:.06em;padding:8px 12px;border-radius:6px;cursor:pointer;backdrop-filter:blur(8px);transition:all .2s;text-transform:uppercase}
+  .btn:hover{border-color:var(--amber);color:var(--amber)}
+  .btn.active{background:var(--amber);color:#14090a;border-color:var(--amber)}
+  .sliderWrap{display:flex;align-items:center;gap:8px;background:rgba(10,16,26,.8);border:1px solid var(--line);border-radius:6px;padding:7px 12px;backdrop-filter:blur(8px)}
+  .sliderWrap label{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--dim)}
+  input[type=range]{-webkit-appearance:none;width:110px;height:3px;background:linear-gradient(90deg,var(--amber),var(--cyan));border-radius:2px;outline:none;cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;border:2px solid var(--amber);cursor:pointer}
+
+  /* ===== PANEL ===== */
+  #panel{position:fixed;right:22px;top:84px;bottom:96px;width:352px;max-width:calc(100vw - 32px);z-index:15;background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(14px);box-shadow:0 24px 60px rgba(0,0,0,.6);display:flex;flex-direction:column;overflow:hidden}
+  #panelHead{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px;border-bottom:1px solid var(--line);flex:none}
+  #panelHead .num{font-family:var(--mono);font-size:10px;letter-spacing:.28em;color:var(--amber)}
+  #btnCollapse{appearance:none;border:1px solid var(--line);background:transparent;color:var(--cyan);font-family:var(--mono);font-size:10px;padding:4px 10px;border-radius:5px;cursor:pointer;letter-spacing:.06em}
+  #btnCollapse:hover{border-color:var(--cyan)}
+  #panelContent{overflow-y:auto;padding:12px 16px 16px;scrollbar-width:thin;scrollbar-color:#2c4568 transparent}
+  #panelContent::-webkit-scrollbar{width:5px}
+  #panelContent::-webkit-scrollbar-thumb{background:#2c4568;border-radius:3px}
+  #panel.collapsed #panelContent{display:none}
+  #pTitle{font-size:21px;font-weight:700;line-height:1.2;margin:2px 0 8px}
+  #pBody{font-size:13.5px;line-height:1.58;color:#c6d4e8}
+  #pBody b{color:#fff}
+  #pBody .hl{color:var(--amber);font-weight:700}
+  #pFormulaWrap{margin-top:12px;background:rgba(110,231,216,.06);border:1px solid rgba(110,231,216,.25);border-radius:10px;padding:10px 14px}
+  #pFormulaWrap .fl{font-family:var(--mono);font-size:9px;letter-spacing:.25em;color:var(--cyan);margin-bottom:6px}
+  #pFormula{font-size:19px;text-align:center;color:#fff;font-weight:600;padding:2px 0 6px}
+  #pFormula .frac{display:inline-flex;flex-direction:column;text-align:center;vertical-align:middle;margin:0 4px;font-size:15px;line-height:1.25}
+  #pFormula .frac .fn{border-bottom:1.5px solid #fff;padding:0 8px 1px}
+  #pFormula .frac .fd{padding:1px 8px 0}
+  #pFormula .chip1{display:inline-block;background:rgba(255,179,92,.18);border:1px solid var(--amber);color:var(--amber);border-radius:6px;padding:2px 12px;margin:0 3px;font-family:var(--mono);font-size:16px}
+  #pFormula .chip0{display:inline-block;background:rgba(110,168,255,.15);border:1px solid var(--blue);color:var(--blue);border-radius:6px;padding:2px 12px;margin:0 3px;font-family:var(--mono);font-size:16px}
+  #pFormula .chain{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:center;font-size:12.5px}
+  #pFormula .chain .chip{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:6px;padding:3px 9px;color:#fff}
+  #pFormula .chain .arr{color:var(--amber);font-weight:700}
+  #pSyms{margin-top:4px}
+  .sym{display:flex;gap:8px;font-size:11.5px;padding:2.5px 0;color:#b9cadd}
+  .sym .s{font-family:var(--mono);color:var(--cyan);min-width:52px;text-align:right;font-weight:600}
+  #pPoints{margin-top:12px;border-top:1px solid var(--line)}
+  .spec{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid rgba(148,184,255,.08);font-size:12px}
+  .spec .k{color:var(--dim);font-family:var(--mono);font-size:11px}
+  .spec .v{color:var(--cyan);font-family:var(--mono);font-size:11px;text-align:right}
+
+  .legend{display:flex;flex-wrap:wrap;gap:5px;margin-top:12px}
+  .lg{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9.5px;color:var(--dim);border:1px solid rgba(148,184,255,.14);border-radius:20px;padding:3px 9px 3px 6px}
+  .lg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+
+  #selCard{margin-top:14px;background:rgba(4,8,14,.65);border:1px solid rgba(255,179,92,.3);border-radius:10px;padding:10px 12px}
+  #selCard .lh{font-family:var(--mono);font-size:9.5px;letter-spacing:.22em;color:var(--amber);margin-bottom:8px}
+  .selGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .sg{background:rgba(255,255,255,.03);border-radius:6px;padding:6px 9px}
+  .sg .sk{font-family:var(--mono);font-size:8.5px;letter-spacing:.12em;color:var(--dim)}
+  .sg .sv{font-family:var(--mono);font-size:13.5px;color:#fff;margin-top:2px}
+  .sg .sv.amber{color:var(--amber)} .sg .sv.blue{color:var(--blue)}
+  .actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .actBtn{appearance:none;cursor:pointer;font-family:var(--mono);font-size:11.5px;font-weight:600;letter-spacing:.05em;padding:9px 13px;border-radius:7px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--txt);transition:all .15s}
+  .actBtn:hover:not(:disabled){transform:translateY(-1px)}
+  .actBtn:disabled{opacity:.38;cursor:not-allowed}
+  #btnW1{background:var(--amber);color:#201305;border-color:var(--amber)}
+  #btnW0{background:rgba(110,168,255,.16);color:var(--blue);border-color:var(--blue)}
+  #btnRead{background:rgba(110,231,216,.12);color:var(--cyan);border-color:var(--cyan)}
+  #btnRestore{background:var(--red);color:#2b0d08;border-color:var(--red);display:none}
+  #btnRestore.show{display:inline-block;animation:pulseB 1.2s ease-in-out infinite}
+  @keyframes pulseB{0%,100%{box-shadow:0 0 0 0 rgba(255,122,102,.5)}50%{box-shadow:0 0 0 7px rgba(255,122,102,0)}}
+  #btnDemo{font-size:10.5px}
+  #btnDemo.on{background:rgba(255,140,59,.25);border-color:#ff8c3b;color:#ffb37a}
+  #opStatus{font-family:var(--mono);font-size:11px;line-height:1.5;color:var(--cyan);margin-top:9px;min-height:16px}
+  #opStatus.warn{color:var(--red)}
+
+  #liveBox{margin-top:12px;background:rgba(4,8,14,.7);border:1px solid rgba(110,231,216,.18);border-radius:10px;padding:10px 12px}
+  #liveBox .lh{font-family:var(--mono);font-size:9.5px;letter-spacing:.25em;color:var(--cyan);margin-bottom:8px;display:flex;justify-content:space-between}
+  #bitVal{color:var(--amber);font-size:12px;letter-spacing:.08em;font-weight:600}
+  .readouts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px}
+  .ro{background:rgba(255,255,255,.03);border-radius:6px;padding:6px 6px;text-align:center}
+  .ro .rk{font-family:var(--mono);font-size:8px;letter-spacing:.1em;color:var(--dim)}
+  .ro .rv{font-family:var(--mono);font-size:12px;color:#fff;margin-top:2px}
+  .monLabel{font-family:var(--mono);font-size:8.5px;letter-spacing:.14em;color:var(--dim);margin:8px 0 3px}
+  #bhCanvas,#voltCanvas{width:100%;display:block;background:rgba(0,0,0,.35);border-radius:6px}
+  #bhCanvas{height:138px} #voltCanvas{height:86px}
+
+  #matrixBox{margin-top:12px;background:rgba(4,8,14,.65);border:1px solid rgba(148,184,255,.18);border-radius:10px;padding:10px 12px}
+  #matrixBox .lh{font-family:var(--mono);font-size:9.5px;letter-spacing:.2em;color:var(--cyan);margin-bottom:8px}
+  #bitGrid{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+  .cell{appearance:none;border:1px solid rgba(148,184,255,.15);border-radius:4px;aspect-ratio:1;font-family:var(--mono);font-size:12px;font-weight:600;cursor:pointer;transition:all .2s;padding:0}
+  .cell.b1{background:#ffb35c;color:#201305;border-color:#ffb35c}
+  .cell.b0{background:#22345c;color:#8fb0e8}
+  .cell.sel{outline:2px solid var(--cyan);outline-offset:-1px;box-shadow:0 0 8px rgba(110,231,216,.55)}
+  .cell:hover{filter:brightness(1.25)}
+  #matrixInfo{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin-top:8px}
+  #matrixInfo b{color:#fff}
+  .footnote{font-size:10px;line-height:1.5;color:#647a97;margin-top:12px;border-top:1px dashed rgba(148,184,255,.18);padding-top:8px}
+  .subBox{margin-top:12px;background:rgba(4,8,14,.65);border:1px solid rgba(148,184,255,.18);border-radius:10px;padding:10px 12px}
+  .subBox .lh{font-family:var(--mono);font-size:9.5px;letter-spacing:.22em;color:var(--cyan);margin-bottom:8px}
+  .wvRow{display:flex;flex-wrap:wrap;gap:5px}
+  .wvBtn{flex:1 1 auto;font-size:10px;padding:8px 6px}
+  .wvBtn.active{background:rgba(110,231,216,.22);border-color:var(--cyan);color:var(--cyan)}
+  .paramRow{display:grid;grid-template-columns:104px 1fr 58px;align-items:center;gap:8px;margin:7px 0}
+  .paramRow label{font-family:var(--mono);font-size:9.5px;letter-spacing:.06em;color:var(--dim)}
+  .paramRow input[type=range]{width:100%}
+  .paramRow .pv{font-family:var(--mono);font-size:11px;color:#fff;text-align:right}
+  .paramNote{font-family:var(--mono);font-size:9px;color:#647a97;line-height:1.55;margin-top:5px}
+
+  #ghost{position:fixed;left:26px;bottom:100px;z-index:6;pointer-events:none;max-width:42vw}
+  #ghost .gKick{font-family:var(--mono);font-size:10px;letter-spacing:.3em;color:var(--amber)}
+  #ghost .gTitle{font-size:clamp(26px,4vw,50px);font-weight:700;line-height:1.05;text-transform:none;color:transparent;-webkit-text-stroke:1px rgba(232,238,247,.5);margin-top:2px}
+  #ghost .gHint{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:10px;letter-spacing:.06em;animation:pulse 2.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.45}50%{opacity:1}}
+
+  #bottomBar{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:10px 22px 14px;background:linear-gradient(transparent,rgba(3,5,9,.88) 45%)}
+  #progressTrack{height:3px;background:rgba(148,184,255,.18);border-radius:2px;overflow:hidden;margin-bottom:10px}
+  #progressFill{height:100%;width:0%;background:linear-gradient(90deg,var(--amber),var(--cyan))}
+  #stageNav{display:flex;justify-content:space-between;gap:4px}
+  .navBtn{flex:1;appearance:none;background:none;border:none;color:var(--dim);cursor:pointer;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;text-align:center;padding:4px 2px;border-radius:5px;transition:all .2s;text-transform:uppercase}
+  .navBtn .n{display:block;font-size:10px;color:#5b6f8c;margin-bottom:1px}
+  .navBtn:hover{color:#fff}
+  .navBtn.active{color:var(--amber)} .navBtn.active .n{color:var(--amber)}
+  .navBtn.done{color:var(--cyan)} .navBtn.done .n{color:var(--cyan)}
+
+  #scroll{position:relative;z-index:5}
+  #scroll section{min-height:100vh;position:relative}
+  #hintDrag{position:fixed;left:50%;bottom:88px;transform:translateX(-50%);z-index:12;font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:rgba(200,215,235,.8);background:rgba(8,12,20,.65);border:1px solid var(--line);padding:6px 14px;border-radius:20px;pointer-events:none;transition:opacity .4s;white-space:nowrap}
+
+  @media (max-width:820px){
+    header{padding:12px 14px}
+    header .brand h1{font-size:14px}
+    header .brand p{display:none}
+    .controls{gap:5px} .btn{font-size:9.5px;padding:6px 8px}
+    input[type=range]{width:64px}
+    #panel{left:12px;right:12px;top:auto;bottom:92px;width:auto;max-height:52vh}
+    #panel.collapsed{max-height:none}
+    #ghost{bottom:auto;top:78px;left:16px}
+    #ghost .gTitle{font-size:24px}
+    .navBtn .lbl{display:none}
+    .navBtn{font-size:11px}
+    #hintDrag{display:none}
+  }
+</style>
+</head>
+<body>
+
+<div id="scene"></div>
+<div id="vignette"></div>
+<svg id="annoSvg">
+  <line id="annoLine" x1="0" y1="0" x2="0" y2="0" stroke="rgba(110,231,216,.75)" stroke-width="1.2" stroke-dasharray="5 3" opacity="0"/>
+  <circle id="annoDotA" r="4" fill="none" stroke="#6ee7d8" stroke-width="1.5" opacity="0"/>
+  <circle id="annoDotB" r="3" fill="#6ee7d8" opacity="0"/>
+</svg>
+<div id="annoLabel"></div>
+
+<header>
+  <div class="brand">
+    <div class="kicker">INTERACTIVE PHYSICS FILM</div>
+    <h1>Magnetic Core Memory</h1>
+    <p>FERRITE CORE MATRIX 8×8 · 64 BITS</p>
+  </div>
+  <div class="controls">
+    <button class="btn" id="btnTour">▶ AUTO TOUR</button>
+    <button class="btn" id="btnReplay">↻ REPLAY</button>
+    <button class="btn" id="btnAssemble">⊟ REASSEMBLE</button>
+    <button class="btn active" id="btnCam">CINEMATIC CAM</button>
+    <div class="sliderWrap"><label>EXPLODE</label><input type="range" id="explodeRange" min="0" max="100" value="0"></div>
+  </div>
+</header>
+
+<aside id="panel">
+  <div id="panelHead">
+    <span class="num" id="pNum">STAGE 01 / 09</span>
+    <button id="btnCollapse">▲ COLLAPSE</button>
+  </div>
+  <div id="panelContent">
+    <div id="pTitle"></div>
+    <div id="pBody"></div>
+    <div id="pFormulaWrap" style="display:none">
+      <div class="fl" id="pFormulaLabel">FORMULA</div>
+      <div id="pFormula"></div>
+      <div id="pSyms"></div>
+    </div>
+    <div id="pPoints"></div>
+
+    <div class="legend" title="Unified colour legend">
+      <span class="lg"><i style="background:#ff8c2e"></i>BIT 1 · FIELD DIRECTION A</span>
+      <span class="lg"><i style="background:#5ea0ff"></i>BIT 0 · FIELD DIRECTION B</span>
+      <span class="lg"><i style="background:#fff3b0"></i>CURRENT FLOW</span>
+      <span class="lg"><i style="background:#59f2e2"></i>SENSE WIRE</span>
+      <span class="lg"><i style="background:#ff7a66"></i>INHIBIT WIRE</span>
+    </div>
+
+    <div class="subBox">
+      <div class="lh">WIRE VIEW — ISOLATE A WIRING SYSTEM</div>
+      <div class="wvRow">
+        <button class="actBtn wvBtn active" data-wire="all">ALL WIRES</button>
+        <button class="actBtn wvBtn" data-wire="x">X WIRE</button>
+        <button class="actBtn wvBtn" data-wire="y">Y WIRE</button>
+        <button class="actBtn wvBtn" data-wire="sense">SENSE</button>
+        <button class="actBtn wvBtn" data-wire="inhibit">INHIBIT</button>
+      </div>
+    </div>
+
+    <div id="selCard">
+      <div class="lh">SELECTED CORE — CLICK A CORE IN 3D OR A CELL BELOW</div>
+      <div class="selGrid">
+        <div class="sg"><div class="sk">ADDRESS</div><div class="sv" id="selAddr">X: 5, Y: 4</div></div>
+        <div class="sg"><div class="sk">STORED VALUE</div><div class="sv amber" id="selBit">0</div></div>
+        <div class="sg"><div class="sk">MAGNETIC FLUX Φ</div><div class="sv" id="selFlux">— nWb</div></div>
+        <div class="sg"><div class="sk">MAGNETIZATION</div><div class="sv" id="selState">−Φ<sub>r</sub></div></div>
+      </div>
+      <div class="actions">
+        <button class="actBtn" id="btnW0">WRITE 0</button>
+        <button class="actBtn" id="btnW1">WRITE 1</button>
+        <button class="actBtn" id="btnRead">READ</button>
+        <button class="actBtn" id="btnRestore">⚠ RESTORE</button>
+        <button class="actBtn" id="btnDemo">DEMO CURRENT: OFF</button>
+        <button class="actBtn" id="btnReset">RESET MATRIX</button>
+      </div>
+      <div id="opStatus">Click a core in 3D (or a grid cell), then WRITE 1, WRITE 0 or READ.</div>
+    </div>
+
+    <div class="subBox">
+      <div class="lh">PHYSICS PARAMETERS</div>
+      <div class="paramRow"><label>CURRENT I</label><input type="range" id="paramI" min="0" max="300" step="1" value="150"><span class="pv" id="paramIv">150 mA</span></div>
+      <div class="paramRow"><label>FIELD H</label><input type="range" id="paramH" min="0" max="70" step="0.5" value="35"><span class="pv" id="paramHv">35 A/m</span></div>
+      <div class="paramRow"><label>READ SPEED</label><input type="range" id="paramSpeed" min="0.5" max="2" step="0.1" value="1"><span class="pv" id="paramSv">1.0×</span></div>
+      <div class="paramNote">H and I are linked by H ≈ NI/l<sub>m</sub>. Switching requires H &gt; H<sub>c</sub> (≈27 A/m) — lower the current and the core will no longer flip. Read speed changes ε through dΦ/dt.</div>
+    </div>
+
+    <div id="liveBox">
+      <div class="lh"><span>LIVE STATE — SELECTED CORE</span><span id="bitVal">BIT 0</span></div>
+      <div class="readouts">
+        <div class="ro"><div class="rk">MAGNETIC FLUX Φ (nWb)</div><div class="rv" id="roFlux">—</div></div>
+        <div class="ro"><div class="rk">CURRENT I (mA)*</div><div class="rv" id="roCurr">0</div></div>
+        <div class="ro"><div class="rk">INDUCED EMF ε (mV)*</div><div class="rv" id="roVolt">0.0</div></div>
+      </div>
+      <div class="monLabel">B–H HYSTERESIS LOOP — bright dot = current state of the selected core</div>
+      <canvas id="bhCanvas" width="560" height="276"></canvas>
+      <div class="monLabel">INDUCED VOLTAGE — ε = −dΦ/dt during the transition</div>
+      <canvas id="voltCanvas" width="560" height="172"></canvas>
+    </div>
+
+    <div id="matrixBox">
+      <div class="lh">MEMORY MATRIX 8×8 — CLICK A CELL TO SELECT</div>
+      <div id="bitGrid"></div>
+      <div id="matrixInfo"></div>
+    </div>
+
+    <p class="footnote">* Qualitative model: B<sub>r</sub> ≈ 0.25 T, H<sub>c</sub> ≈ 27 A/m and the 150 mA half-select current are illustrative values for MnZn ferrite. Transition times are slowed down and ε is scaled for visibility — not measured data. All displayed values are computed from the simulated state (Φ = B·A; ε = −dΦ/dt).</p>
+  </div>
+</aside>
+
+<div id="ghost">
+  <div class="gKick" id="gKick">STAGE 01 · OVERVIEW</div>
+  <div class="gTitle" id="gTitle">Magnetic<br>Core Memory</div>
+  <div class="gHint" id="gHint">EVERY CORE HOLDS ONE BIT — IN ITS MAGNETIZATION</div>
+</div>
+
+<div id="hintDrag">DRAG TO ORBIT · SCROLL TO ZOOM · CLICK A CORE TO SELECT</div>
+
+<nav id="bottomBar">
+  <div id="progressTrack"><div id="progressFill"></div></div>
+  <div id="stageNav"></div>
+</nav>
+
+<div id="scroll">
+  <section data-stage="0"></section><section data-stage="1"></section><section data-stage="2"></section>
+  <section data-stage="3"></section><section data-stage="4"></section><section data-stage="5"></section>
+  <section data-stage="6"></section><section data-stage="7"></section><section data-stage="8"></section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ================================================================
+   HẰNG SỐ VẬT LÝ MINH HỌA (định tính — xem chú thích trong panel)
+   ================================================================ */
+const BSAT = 0.32;                 // cảm ứng từ bão hòa (T)
+const BR_T = 0.254;                // cảm ứng từ dư quy đổi từ vòng lặp chuẩn hóa
+const A_CORE = 2.5e-7;             // diện tích mặt cắt lõi (m²)
+const PHI_R = BR_T * A_CORE;       // ≈ 6.35e-8 Wb = 63.5 nWb
+const HC_DISP = 27;                // lực kháng từ minh họa (A/m)
+const H_AXIS = 75;                 // thang trục H (±75 A/m)
+const I_HALF = 150, I_FULL = 300;  // mA minh họa
+const V_SCALE = 6e4;               // hệ số phóng đại hiển thị ε (thời gian được làm chậm): đọc 1 ≈ 32 mV, đọc 0 ≈ 3 mV
+const V_THRESH_MV = 12;            // ngưỡng phát hiện xung đọc (mV minh họa)
+
+/* ================================================================
+   DỮ LIỆU 9 CHẶNG — mạch câu chuyện vật lý
+   ================================================================ */
+const STAGES = [
+  { nav:'ARRAY', ghost:'Magnetic<br>Core Array', kick:'STAGE 01 · ARRAY', hint:'CLICK ANY CORE TO SELECT IT',
+    title:'Magnetic Core Array',
+    body:'64 lõi ferrite trong một mặt phẳng — mỗi lõi giữ một bit bằng từ dư của chính nó. <b>Nhấn vào bất kỳ lõi nào</b> để xem địa chỉ và giá trị đang lưu của nó.',
+    formula:{ html:'8 × 8 = 64 bits', syms:[['Mỗi lõi','Một bit, lưu bằng từ thông dư ±Φ<sub>r</sub>']] },
+    points:[['CAPACITY','8 × 8 = 64 bits'],['SELECT','Click any core']] },
+  { nav:'REMANENCE', ghost:'Magnetic<br>Remanence', kick:'STAGE 02 · MAGNETIC REMANENCE', hint:'THE SAME CORE, TWO OPPOSITE MAGNETIZATIONS',
+    title:'Magnetic Remanence',
+    body:'Cùng một lõi có hai trạng thái từ dư ổn định đối lập. Ngắt dòng điện, từ thông vẫn chốt ở một trong hai vị trí — <span class="hl">đó chính là dữ liệu được lưu</span>. Thử ghi 1 rồi ghi 0 cho lõi đang chọn và xem màu của nó đổi theo.',
+    formula:{ html:'<span class="chip1">1 ↔ +Φ<sub>r</sub></span><span class="chip0">0 ↔ −Φ<sub>r</sub></span>',
+      syms:[['Φ<sub>r</sub>','Từ thông dư còn lại trong lõi khi đã loại bỏ từ trường ngoài'],['+ / −','Chiều lưu thông: thuận chiều = 1, ngược chiều = 0']] },
+    points:[['BIT 1','+Φ<sub>r</sub> · orange core'],['BIT 0','−Φ<sub>r</sub> · blue core']] },
+  { nav:'CURRENT · FIELD', ghost:'Current<br>and Field', kick:'STAGE 03 · CURRENT AND MAGNETIC FIELD', hint:'TRY THE DEMO CURRENT — WATCH THE B–H DOT',
+    title:'Current and Magnetic Field',
+    body:'Dòng điện trên dây tạo từ trường xuyên qua lõi. Tăng dòng, trường mạnh thêm; ngắt dòng, trường về 0 nhưng <b>từ dư vẫn còn nguyên</b>. Bật dòng thử và kéo thanh trượt dòng điện: dưới ngưỡng H<sub>c</sub> lõi không lật được.',
+    formula:{ html:'H ≈ <span class="frac"><span class="fn">N·I</span><span class="fd">l<sub>m</sub></span></span> &nbsp;&nbsp;·&nbsp;&nbsp; Φ = B·A·cosθ',
+      syms:[['H','Cường độ từ trường tại lõi (A/m)'],['N · I','Số vòng dây nhân cường độ dòng điện'],['l<sub>m</sub>','Chiều dài trung bình của mạch từ'],['Φ = B·A·cosθ','Từ thông qua mặt cắt A, θ là góc với pháp tuyến']] },
+    points:[['DEMO','Demo Current button in panel'],['THRESHOLD','H &gt; H<sub>c</sub> ≈ 27 A/m']] },
+  { nav:'B–H LOOP', ghost:'B–H<br>Hysteresis', kick:'STAGE 04 · B–H HYSTERESIS', hint:'THE DOT RIDES THE LOOP WHEN YOU WRITE OR READ',
+    title:'B–H Hysteresis',
+    body:'Khi quét từ trường lên xuống, cảm ứng từ đi theo vòng trễ và dừng ở <b>±B<sub>r</sub></b> khi trường về 0 — hai vị trí chốt giữ bit. Phải vượt <b>±H<sub>c</sub></b> mới nhảy được sang phía bên kia. Điểm sáng trên đồ thị luôn trùng với trạng thái của lõi đang chọn.',
+    formula:{ html:'B = μ<sub>0</sub>(H + M)',
+      syms:[['B','Cảm ứng từ trong lõi (T) — quyết định Φ = B·A'],['H','Cường độ từ trường do dòng điện tạo ra'],['M','Độ từ hóa của vật liệu'],['μ<sub>0</sub>','Độ từ thẩm chân không ≈ 4π×10<sup>−7</sup>']] },
+    points:[['+B<sub>r</sub>','Bit 1 · +Φ<sub>r</sub>'],['−B<sub>r</sub>','Bit 0 · −Φ<sub>r</sub>'],['H<sub>c</sub>','Switching threshold']] },
+  { nav:'SELECTION', ghost:'Coincident<br>Current', kick:'STAGE 05 · COINCIDENT CURRENT SELECTION', hint:'HALF-CURRENT ALONE NEVER SWITCHES A CORE',
+    title:'Coincident Current Selection',
+    body:'Mỗi dây chỉ mang dòng nửa chọn — riêng lẻ không đủ lật lõi. Chỉ tại <b>giao điểm hai dây chọn</b> trường mới cộng lại vượt H<sub>c</sub>. Khi ghi 0, dây cấm tạo trường ngược để <b>triệt tiêu đúng tại lõi đích</b>, nên nó không bị ghi thành 1.',
+    formula:{ html:'<span class="chip">Selected: H<sub>X</sub> + H<sub>Y</sub> ≥ H<sub>c</sub></span> &nbsp;<span class="chip">Other 63 cores: I/2 only</span>',
+      syms:[['I/2','Dòng nửa chọn trên một dây — không đủ chuyển trạng thái'],['H<sub>c</sub>','Ngưỡng chuyển trạng thái'],['Inhibit','Trường ngược chiều tại lõi đích khi ghi 0']] },
+    points:[['SELECTED','H<sub>X</sub>+H<sub>Y</sub> &gt; H<sub>c</sub> → flips'],['OTHERS','I/2 only → unchanged']] },
+  { nav:'INDUCTION', ghost:'Electromagnetic<br>Induction', kick:'STAGE 06 · ELECTROMAGNETIC INDUCTION', hint:'READ A CORE HOLDING 1 — WATCH THE ε PULSE',
+    title:'Electromagnetic Induction',
+    body:'Khi đọc, lõi bị đưa về trạng thái tham chiếu. Từ thông sụp đổ càng nhanh, xung điện áp cảm ứng trên dây đọc càng lớn (dấu âm là định luật Lenz). <span class="hl">Đọc xong bit 1 đã bị phá hủy</span> — phải ghi lại để khôi phục. Tăng tốc độ đọc và xem xung ε lớn dần.',
+    formula:{ html:'ε = −N<sub>s</sub>·<span class="frac"><span class="fn">dΦ</span><span class="fd">dt</span></span>',
+      syms:[['ε','Suất điện động cảm ứng trên dây đọc'],['N<sub>s</sub>','Số vòng dây đọc qua lõi'],['dΦ/dt','Tốc độ biến thiên từ thông — thay đổi càng nhanh, ε càng lớn'],['Dấu −','Lenz: ε chống lại biến thiên gây ra nó']] },
+    points:[['READ 1','Large ΔΦ → clear ε pulse'],['READ 0','ΔΦ ≈ 0 → ε ≈ 0'],['NOTE','Destructive — use RESTORE']] },
+  { nav:'LAB', ghost:'Interactive<br>Lab', kick:'STAGE 07 · INTERACTIVE LAB', hint:'SELECT → WRITE → READ → RESTORE',
+    title:'Interactive Lab',
+    body:'Chọn một lõi trong mô hình 3D hoặc một ô trong lưới, rồi ghi, đọc và quan sát. Sau khi đọc bit 1, dữ liệu bị phá hủy cho đến khi được ghi lại. Hạ thấp cường độ dòng điện xuống dưới ngưỡng và thử ghi — lõi sẽ không lật được.',
+    formula:{ html:'<span class="chip">WRITE 1 → READ → RESTORE</span>',
+      syms:[['Địa chỉ','X = cột 1–8, Y = hàng 1–8 — ô đang chọn được khoanh sáng']] },
+    points:[['SELECT','3D core or grid cell'],['RESET','All cores → 0']] },
+  { nav:'MATRIX', ghost:'Memory<br>Matrix', kick:'STAGE 08 · MEMORY MATRIX', hint:'THE SELECTED CORE IS RINGED IN THE ARRAY',
+    title:'Memory Matrix',
+    body:'64 lõi độc lập dùng chung hệ thống dây chọn, dây đọc và dây cấm. Mỗi ô trong lưới bên dưới là trạng thái từ hóa thật của một lõi — chọn một ô và ghi/đọc ngay tại đây.',
+    formula:{ html:'8 × 8 = 64 bits',
+      syms:[['Mỗi lõi','Một bit, giữ từ thông dư riêng'],['Dây dùng chung','Chọn, đọc và cấm dùng chung toàn mặt phẳng']] },
+    points:[['ADDRESSING','X row ∩ Y column'],['DATA','Grid mirrors the 3D cores']] },
+  { nav:'PROCESS', ghost:'Physical<br>Process', kick:'STAGE 09 · PHYSICAL PROCESS', hint:'REPLAY THE FULL CYCLE: WRITE → READ → RESTORE',
+    title:'Physical Process',
+    body:'Toàn bộ bộ nhớ gói gọn trong hai chuỗi hiện tượng dưới đây.',
+    formula:{ html:'<div class="chain"><span class="chip">I</span><span class="arr">→</span><span class="chip">H</span><span class="arr">→</span><span class="chip">B</span><span class="arr">→</span><span class="chip">±Φ<sub>r</sub></span><span class="arr">→</span><span class="chip">0 / 1</span></div><div class="chain" style="margin-top:7px"><span class="chip">ΔΦ</span><span class="arr">→</span><span class="chip">ε</span><span class="arr">→</span><span class="chip">V<sub>sense</sub></span><span class="arr">→</span><span class="chip">Bit</span></div>',
+      syms:[['Ghi','Trường vượt H<sub>c</sub> thì lõi chốt vào một trong hai từ dư'],['Đọc','Từ thông biến thiên cảm ứng ε — và làm mất dữ liệu vừa đọc']] },
+    points:[['WRITE','Current creates the field'],['READ','Flux change creates the voltage']] },
+];
+const EXPLODE_BY_STAGE = [0, 0.58, 0.62, 0.50, 0.80, 0.85, 0.30, 0.80, 0];
+const HERO_BY_STAGE    = [0, 0,    1,    0.85, 0.70, 0.55, 0,    0.25,0];
+const FIELD_BY_STAGE   = [0, 0.3,  1,    1,    1,    0.6,  0.9,  0.5, 0.3];
+const FOCUS_BY_STAGE   = [null, ['cores'], ['cores'], ['cores'], ['x','y','inhibit','cores'], ['sense','cores','x','y'], null, null, null];
+const CAMS = [
+  {p:[10.5,6.5,12.5], t:[0,0,0]},
+  {p:[9.5,5.5,11],    t:[0,0.2,0]},
+  {p:[4.6,3.0,6.2],   t:[1.7,0.7,1.2]},
+  {p:[3.6,2.3,4.8],   t:[1.6,0.5,0.7]},
+  {p:[3.8,2.5,5.2],   t:[1.4,0.55,0.8]},
+  {p:[7.5,4.5,8.5],   t:[0,1.2,0]},
+  {p:[4.2,2.6,5.4],   t:[0.48,0.1,-0.48]},
+  {p:[10.5,7,12],     t:[0,0.4,0]},
+  {p:[10,6.5,11.5],   t:[0,1.2,0]},
+];
+const ANNO_NAME = {support:'SUPPORT FRAME', cores:'FERRITE CORE', x:'X-SELECT WIRE', y:'Y-SELECT WIRE', sense:'SENSE WIRE', inhibit:'INHIBIT WIRE'};
+
+/* ================================================================
+   SCENE — giữ nguyên nền 3D
+   ================================================================ */
+const container = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x05070c, 26, 62);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(42, innerWidth/innerHeight, 0.1, 200);
+camera.position.set(...CAMS[0].p);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.06;
+controls.minDistance = 2.2; controls.maxDistance = 34;
+controls.maxPolarAngle = Math.PI*0.55;
+controls.target.set(0,0,0);
+
+scene.add(new THREE.HemisphereLight(0x93a7c8, 0x1a1208, 0.5));
+const key = new THREE.DirectionalLight(0xffe3b8, 2.6);
+key.position.set(9,15,7); key.castShadow = true;
+key.shadow.mapSize.set(2048,2048);
+key.shadow.camera.left=-10; key.shadow.camera.right=10; key.shadow.camera.top=10; key.shadow.camera.bottom=-10;
+key.shadow.camera.far=45; key.shadow.bias=-0.0004;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x6fb7ff, 1.5); rim.position.set(-12,6,-10); scene.add(rim);
+const heroSpot = new THREE.SpotLight(0xffc98a, 0, 30, 0.5, 0.55, 1.2);
+heroSpot.position.set(3.5,7,4.5); scene.add(heroSpot); scene.add(heroSpot.target);
+const fill = new THREE.PointLight(0xff9a4d, 12, 30, 1.8); fill.position.set(-6,2,7); scene.add(fill);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(34,64),
+  new THREE.MeshStandardMaterial({color:0x0a0d14, roughness:0.92, metalness:0.15}));
+ground.rotation.x = -Math.PI/2; ground.position.y = -3.55; ground.receiveShadow = true; scene.add(ground);
+const gridH = new THREE.GridHelper(48, 48, 0x22345a, 0x101a2c);
+gridH.position.y = -3.54; gridH.material.transparent = true; gridH.material.opacity = 0.2; scene.add(gridH);
+
+function std(o){ return new THREE.MeshStandardMaterial(Object.assign({transparent:true}, o)); }
+const matFrame   = std({color:0x64768c, metalness:0.85, roughness:0.42});
+const matBase    = std({color:0x1c2230, metalness:0.6,  roughness:0.55});
+const matCore    = std({color:0xffffff, metalness:0.15, roughness:0.55}); // màu theo bit bằng instanceColor
+const matHero    = std({color:0x51627e, metalness:0.15, roughness:0.5, emissive:0xff9a3c, emissiveIntensity:0.2});
+const matX       = std({color:0xd97a2b, metalness:0.75, roughness:0.32, emissive:0xff7b24, emissiveIntensity:0.06});
+const matY       = std({color:0xe8a33d, metalness:0.75, roughness:0.32, emissive:0xffb84d, emissiveIntensity:0.06});
+const matSense   = std({color:0xa8ddd6, metalness:0.95, roughness:0.22, emissive:0x59f2e2, emissiveIntensity:0.08});
+const matInhibit = std({color:0xb83a2e, metalness:0.25, roughness:0.5,  emissive:0xff4a33, emissiveIntensity:0.06});
+const matField   = new THREE.MeshBasicMaterial({color:0xff8c2e, transparent:true, opacity:0, depthWrite:false});
+const matArrow   = new THREE.MeshBasicMaterial({color:0xff8c2e, transparent:true, opacity:0, depthWrite:false});
+const GROUP_MATS = { support:[matFrame,matBase], cores:[matCore,matHero], x:[matX], y:[matY], sense:[matSense], inhibit:[matInhibit] };
+const BIT1_COL = new THREE.Color(0xc9822f), BIT0_COL = new THREE.Color(0x4d6178);
+const FIELD_A_COL = new THREE.Color(0xff8c2e), FIELD_B_COL = new THREE.Color(0x5ea0ff); // A = bit 1 flux, B = bit 0 flux
+
+const N=8, SP=0.95, OFF=(N-1)*SP/2;
+const coreGeom = new THREE.TorusGeometry(0.32, 0.135, 20, 40); coreGeom.rotateX(Math.PI/2);
+const HERO_R=3, HERO_C=4, HERO_IDX=HERO_R*N+HERO_C;
+const heroHome = new THREE.Vector3(HERO_C*SP-OFF, 0, HERO_R*SP-OFF);
+
+const root = new THREE.Group(); scene.add(root);
+const assembly = new THREE.Group(); root.add(assembly);
+
+const layerCores = new THREE.Group(); assembly.add(layerCores);
+const coreInst = new THREE.InstancedMesh(coreGeom, matCore, N*N);
+coreInst.castShadow = true; coreInst.receiveShadow = true; layerCores.add(coreInst);
+const heroGroup = new THREE.Group(); heroGroup.position.copy(heroHome); layerCores.add(heroGroup);
+const heroMesh = new THREE.Mesh(coreGeom, matHero); heroMesh.castShadow=true; heroGroup.add(heroMesh);
+
+/* Magnetic-flux direction viz: ONE closed curve hugging the torus surface
+   (tube-centre circle offset up-and-out so it sits on the ferrite surface),
+   with small cones ON the curve pointing along the local tangent.
+   Colour + circulation direction follow the actual flux sign of the
+   selected core: orange / Direction A for bit 1, blue / Direction B for 0. */
+const assemblyField = new THREE.Group(); assembly.add(assemblyField);
+const fieldGroup = assemblyField;
+const fieldPts=[];
+for(let k=0;k<48;k++){
+  const th=k/48*Math.PI*2;
+  fieldPts.push(new THREE.Vector3(Math.cos(th)*(0.32+0.111), 0.093, Math.sin(th)*(0.32+0.111)));
+}
+const fieldCurve = new THREE.CatmullRomCurve3(fieldPts,true,'catmullrom',0.08);
+const fieldLine = new THREE.Mesh(new THREE.TubeGeometry(fieldCurve,160,0.015,6,true), matField);
+fieldGroup.add(fieldLine);
+const fieldArrows=[];
+for(let i=0;i<9;i++){
+  const cone=new THREE.Mesh(new THREE.ConeGeometry(0.05,0.15,10), matArrow);
+  fieldGroup.add(cone); fieldArrows.push(cone);
+}
+function fieldLabelTexture(text,color){
+  const cv=document.createElement('canvas'); cv.width=640; cv.height=110;
+  const g=cv.getContext('2d');
+  g.font='600 42px "IBM Plex Mono", monospace'; g.textAlign='center'; g.textBaseline='middle';
+  g.shadowColor='rgba(0,0,0,0.9)'; g.shadowBlur=12;
+  g.fillStyle=color; g.fillText(text,320,58);
+  const t=new THREE.CanvasTexture(cv); t.anisotropy=4; return t;
+}
+const fieldTexA=fieldLabelTexture('BIT 1 · FIELD DIRECTION A','#ffb35c');
+const fieldTexB=fieldLabelTexture('BIT 0 · FIELD DIRECTION B','#8fc0ff');
+const fieldLabelSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:fieldTexB,transparent:true,depthWrite:false,opacity:0}));
+fieldLabelSprite.scale.set(1.9,0.33,1);
+fieldLabelSprite.position.set(0,0.82,0);
+fieldGroup.add(fieldLabelSprite);
+const _upV=new THREE.Vector3(0,1,0);
+
+/* vòng khoanh lõi đang chọn */
+const selMarker = new THREE.Mesh(new THREE.TorusGeometry(0.5,0.028,10,48),
+  new THREE.MeshBasicMaterial({color:0x6ee7d8, transparent:true, opacity:0.9, blending:THREE.AdditiveBlending, depthWrite:false}));
+selMarker.geometry.rotateX(Math.PI/2);
+assembly.add(selMarker);
+
+/* ---- First-version simple wiring ----
+   X/Y: straight runs just above/below the core plane. Sense: one smooth
+   row serpentine through the core centres; Inhibit: one column serpentine.
+   Deliberately simple — clean silhouettes first. */
+const WIRE_R = 0.038;
+const V3=(x,y,z)=>new THREE.Vector3(x,y,z);
+function straightCurve(a,b){ return new THREE.CatmullRomCurve3([a, a.clone().lerp(b,0.5), b], false,'catmullrom',0.08); }
+function serpentine(alongX, amp, phase){
+  const pts=[];
+  if(alongX){
+    pts.push(new THREE.Vector3(-4.7,0.05,-OFF));
+    for(let r=0;r<N;r++){
+      const z=r*SP-OFF;
+      const cols = (r%2===0)? [...Array(N).keys()] : [...Array(N).keys()].reverse();
+      cols.forEach(c=>pts.push(new THREE.Vector3(c*SP-OFF, ((r+c+phase)%2? amp:-amp), z)));
+      pts.push(new THREE.Vector3((r%2===0?1:-1)*4.55, 0, z + ((r%2===0)? SP/2 : -SP/2)*(r<N-1?1:0)));
+    }
+    pts.push(new THREE.Vector3(4.7,0.05,OFF));
+  } else {
+    pts.push(new THREE.Vector3(-OFF,0.05,-4.7));
+    for(let c=0;c<N;c++){
+      const x=c*SP-OFF;
+      const rows = (c%2===0)? [...Array(N).keys()] : [...Array(N).keys()].reverse();
+      rows.forEach(r=>pts.push(new THREE.Vector3(x, ((c+r+phase)%2? amp:-amp), r*SP-OFF)));
+      pts.push(new THREE.Vector3(x + ((c%2===0)? SP/2 : -SP/2)*(c<N-1?1:0), 0, (c%2===0?1:-1)*4.55));
+    }
+    pts.push(new THREE.Vector3(OFF,0.05,4.7));
+  }
+  return new THREE.CatmullRomCurve3(pts,false,'catmullrom',0.08);
+}
+function tubeFromPoints(pts, mat, segs){
+  const curve=new THREE.CatmullRomCurve3(pts,false,'catmullrom',0.08);
+  const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,segs,WIRE_R,7,false),mat);
+  mesh.castShadow=true; return {curve,mesh};
+}
+function terminal(parent, curve, mat){
+  [0,1].forEach(u=>{
+    const t=new THREE.Mesh(new THREE.SphereGeometry(0.055,10,8),mat);
+    t.position.copy(curve.getPointAt(u)); parent.add(t);
+  });
+}
+const labelMats={};
+function makeLabel(parent, text, color, pos, key){
+  const cv=document.createElement('canvas'); cv.width=640; cv.height=128;
+  const g=cv.getContext('2d');
+  g.font='600 52px "IBM Plex Mono", monospace';
+  g.textAlign='center'; g.textBaseline='middle';
+  g.shadowColor='rgba(0,0,0,0.85)'; g.shadowBlur=10;
+  g.fillStyle=color; g.fillText(text, 320, 66);
+  const tex=new THREE.CanvasTexture(cv); tex.anisotropy=4;
+  const m=new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false, opacity:0.95});
+  const sp=new THREE.Sprite(m); sp.scale.set(2.0,0.4,1); sp.position.copy(pos);
+  parent.add(sp); labelMats[key]=m; return sp;
+}
+const layerX = new THREE.Group(); assembly.add(layerX);
+const xCurves=[];
+for(let r=0;r<N;r++){
+  const z=r*SP-OFF;
+  const curve=straightCurve(V3(-4.35,0.16,z), V3(4.35,0.16,z));
+  const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,40,WIRE_R,10,false),matX);
+  mesh.castShadow=true; layerX.add(mesh); xCurves.push(curve); terminal(layerX,curve,matX);
+}
+const layerY = new THREE.Group(); assembly.add(layerY);
+const yCurves=[];
+for(let c=0;c<N;c++){
+  const x=c*SP-OFF;
+  const curve=straightCurve(V3(x,-0.16,-4.35), V3(x,-0.16,4.35));
+  const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,40,WIRE_R,10,false),matY);
+  mesh.castShadow=true; layerY.add(mesh); yCurves.push(curve); terminal(layerY,curve,matY);
+}
+const senseCurve = serpentine(true, 0.20, 0);
+const senseMesh = new THREE.Mesh(new THREE.TubeGeometry(senseCurve, 600, 0.033, 8, false), matSense);
+senseMesh.castShadow=true; const layerSense=new THREE.Group(); layerSense.add(senseMesh); assembly.add(layerSense);
+const inhibitCurve = serpentine(false, 0.24, 1);
+const inhibitMesh = new THREE.Mesh(new THREE.TubeGeometry(inhibitCurve, 600, 0.031, 8, false), matInhibit);
+inhibitMesh.castShadow=true; const layerInhibit=new THREE.Group(); layerInhibit.add(inhibitMesh); assembly.add(layerInhibit);
+
+/* Minimalist frame: slim perimeter rails, four hair-thin posts, thin base */
+const frameTop = new THREE.Group(); assembly.add(frameTop);
+[[8.36,0.07,0.16,0,0.30,-4.10],[8.36,0.07,0.16,0,0.30,4.10],[0.16,0.07,8.36,-4.10,0.30,0],[0.16,0.07,8.36,4.10,0.30,0],
+ [8.36,0.035,0.09,0,0.355,-4.10],[8.36,0.035,0.09,0,0.355,4.10],[0.09,0.035,8.36,-4.10,0.355,0],[0.09,0.035,8.36,4.10,0.355,0]].forEach(b=>{
+  const m=new THREE.Mesh(new THREE.BoxGeometry(b[0],b[1],b[2]),matFrame);
+  m.position.set(b[3],b[4],b[5]); m.castShadow=true; frameTop.add(m);
+});
+const posts = new THREE.Group(); assembly.add(posts);
+[[-4.02,-4.02],[4.02,-4.02],[-4.02,4.02],[4.02,4.02]].forEach(p=>{
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(0.038,0.038,0.71,10),matFrame);
+  post.position.set(p[0],-0.05,p[1]); post.castShadow=true; posts.add(post);
+});
+const basePlate = new THREE.Group(); assembly.add(basePlate);
+const plate=new THREE.Mesh(new THREE.BoxGeometry(8.5,0.09,8.5),matBase);
+plate.position.y=-0.45; plate.castShadow=true; plate.receiveShadow=true; basePlate.add(plate);
+[[8.06,0.05,0.12,0,-0.38,-3.95],[8.06,0.05,0.12,0,-0.38,3.95],[0.12,0.05,8.06,-3.95,-0.38,0],[0.12,0.05,8.06,3.95,-0.38,0]].forEach(b=>{
+  const m=new THREE.Mesh(new THREE.BoxGeometry(b[0],b[1],b[2]),matFrame);
+  m.position.set(b[3],b[4],b[5]); basePlate.add(m);
+});
+
+/* hạt điện tích trên dây X/Y (lane được gán theo lõi đang chọn) */
+function makeCharges(matColor){
+  const g=new THREE.SphereGeometry(0.055,8,8);
+  const m=new THREE.MeshBasicMaterial({color:matColor,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+  const inst=new THREE.InstancedMesh(g,m,14); inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return {inst, mat:m, data:Array.from({length:14},(_,i)=>({lane:Math.floor(Math.random()*N), u:Math.random(), sp:0.7+Math.random()*0.6, main:i%4!==3}))};
+}
+const chargesX = makeCharges(0xfff3b0); layerX.add(chargesX.inst);
+const chargesY = makeCharges(0xffe08a); layerY.add(chargesY.inst);
+/* hạt dòng Inhibit dọc theo đường cong */
+const inhCharges = (()=>{ 
+  const g=new THREE.SphereGeometry(0.05,8,8);
+  const m=new THREE.MeshBasicMaterial({color:0xff8a76,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+  const inst=new THREE.InstancedMesh(g,m,10); inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  layerInhibit.add(inst);
+  return {inst, mat:m, us:Array.from({length:10},(_,i)=>i/10)};
+})();
+
+const sensePulse = new THREE.Mesh(new THREE.SphereGeometry(0.11,14,12),
+  new THREE.MeshBasicMaterial({color:0x8ffcf0,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+layerSense.add(sensePulse);
+
+function anchor(parent,x,y,z){ const o=new THREE.Object3D(); o.position.set(x,y,z); parent.add(o); return o; }
+const ANCHORS = {
+  support: anchor(frameTop,-4.10,0.30,-4.10),
+  cores:   anchor(heroGroup,0,0.32,0),
+  x:       anchor(layerX,3.4,0.16,SP-OFF),
+  y:       anchor(layerY,-OFF,-0.16,3.4),
+  sense:   anchor(layerSense,0,0.2,OFF),
+  inhibit: anchor(layerInhibit,OFF,-0.24,0),
+};
+
+const LAYERS = [
+  {g:basePlate,  off:new THREE.Vector3(0,-1.75,0),   delay:0.00},
+  {g:layerY,     off:new THREE.Vector3(0,-1.20,0),   delay:0.10},
+  {g:layerX,     off:new THREE.Vector3(0, 1.20,0),   delay:0.22},
+  {g:layerSense, off:new THREE.Vector3(0, 2.35,0),   delay:0.36},
+  {g:layerInhibit,off:new THREE.Vector3(0,3.45,0),   delay:0.48},
+  {g:frameTop,   off:new THREE.Vector3(0, 3.90,0),   delay:0.58},
+  {g:posts,      off:new THREE.Vector3(0, 1.55,0),   delay:0.30},
+];
+function smoother(t){ t=Math.max(0,Math.min(1,t)); return t*t*t*(t*(t*6-15)+10); }
+function layerT(t,delay){ return smoother(t*1.45-delay); }
+function coreLocalPos(idx){
+  const r=Math.floor(idx/N), c=idx%N;
+  const hx=c*SP-OFF, hz=r*SP-OFF;
+  const spread = layerT(state.t,0.28)*0.5;
+  const len=Math.hypot(hx,hz)||1;
+  return new THREE.Vector3(hx+(hx/len)*spread, 0, hz+(hz/len)*spread);
+}
+
+/* ================================================================
+   TRẠNG THÁI BÍT THẬT CỦA MA TRẬN (không ngẫu nhiên)
+   ================================================================ */
+const bits = new Uint8Array(N*N);
+for(let i=0;i<N*N;i++) bits[i] = (i%3===0)?1:0;   // mẫu khởi tạo cố định, xác định được
+let selIdx = HERO_IDX;
+const state = { t:0, hero:0, stage:0, field:0, cinematic:true, manual:false,
+  opRunning:false, driveLX:0, driveLY:0, driveINH:0, demoOn:false, demoSmooth:0,
+  fieldLevel:0, epsMV:0, pendingRestore:false,
+  Iwire:150, readSpeed:1, wireView:'all', focusArr:null };
+const H_PER_MA = 0.1167; // A/m per mA summed over X+Y wires (illustrative H = NI/lm link)
+function opH(){ return 2*state.Iwire*H_PER_MA; }        // total applied field (A/m)
+function opHratio(){ return opH()/HC_DISP; }            // >= 1 → exceeds Hc, core can switch
+
+function refreshCoreColors(){
+  for(let i=0;i<N*N;i++) coreInst.setColorAt(i, bits[i]?BIT1_COL:BIT0_COL);
+  if(coreInst.instanceColor) coreInst.instanceColor.needsUpdate = true;
+  if(selIdx!==HERO_IDX) matHero.color.copy(bits[HERO_IDX]?BIT1_COL:BIT0_COL);
+}
+refreshCoreColors();
+
+const dummy = new THREE.Object3D();
+const HERO_EXTRACT_DIR = new THREE.Vector3(1,0.45,1).normalize();
+function updateAssembly(){
+  const t = state.t;
+  LAYERS.forEach(L=>{ const k=layerT(t,L.delay); L.g.position.set(L.off.x*k, L.off.y*k, L.off.z*k); });
+  for(let r=0;r<N;r++) for(let c=0;c<N;c++){
+    const i=r*N+c;
+    if(i===HERO_IDX){ dummy.position.set(0,-99,0); dummy.scale.setScalar(0.0001); }
+    else { dummy.position.copy(coreLocalPos(i)); dummy.scale.setScalar(1); }
+    dummy.rotation.set(0,0,0); dummy.updateMatrix();
+    coreInst.setMatrixAt(i,dummy.matrix);
+  }
+  coreInst.instanceMatrix.needsUpdate = true;
+  const e = state.hero;
+  heroGroup.position.copy(heroHome).addScaledVector(HERO_EXTRACT_DIR, e*2.1);
+  heroGroup.position.y += e*0.35;
+  heroMesh.scale.setScalar(1+e*0.55);
+  /* vòng chọn tâm */
+  const sp = selIdx===HERO_IDX ? heroGroup.position : coreLocalPos(selIdx);
+  selMarker.position.copy(sp);
+  selMarker.position.y = 0.02;
+  heroSpot.target.position.copy(sp);
+  heroSpot.intensity = 6 + state.fieldLevel*26 + e*12;
+  /* flux-direction viz rides on the selected core (scales with the enlarged hero) */
+  fieldGroup.position.copy(sp);
+  fieldGroup.position.y += 0.02;
+  fieldGroup.scale.setScalar(selIdx===HERO_IDX? heroMesh.scale.x : 1);
+}
+
+/* ================================================================
+   VÒNG TRỄ B–H + TÍNH Φ, ε TỪ TRẠNG THÁI MÔ PHỎNG
+   ================================================================ */
+const BH = (()=>{
+  const asc=[], desc=[];
+  for(let i=0;i<=80;i++){ const H=-1.25+2.5*i/80; asc.push([H, Math.tanh((H+0.45)*2.4)*0.96]); }
+  for(let i=0;i<=80;i++){ const H=1.25-2.5*i/80; desc.push([H, Math.tanh((H-0.45)*2.4)*0.96]); }
+  const loop=[...asc,...desc];
+  const near=(arr,H)=>arr.reduce((b,p,i)=>Math.abs(p[0]-H)<Math.abs(arr[b][0]-H)?i:b,0);
+  return { loop, idxA: near(asc,0), idxD: 81+near(desc,0) };
+})();
+const bh = { p: BH.idxD };
+function bhPoint(p){
+  const Np=BH.loop.length; p=((p%Np)+Np)%Np;
+  const i=Math.floor(p), f=p-i, a=BH.loop[i], b=BH.loop[(i+1)%Np];
+  return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f];
+}
+function pDisplay(){
+  let p = bh.p;
+  if(!state.opRunning && state.demoSmooth>0.001)
+    p += Math.min(opHratio(),1.15)*state.demoSmooth*12;   // excursion ∝ applied H (demo current)
+  return p;
+}
+function fluxAt(p){ const [,bn]=bhPoint(p); return (bn/0.96)*BSAT*A_CORE; }  // Φ = B·A
+function remIdx(bit){ return bit? BH.idxA : BH.idxD; }
+function tweenBHTo(bit, dur, onDone){
+  const Np=BH.loop.length;
+  let p = ((bh.p%Np)+Np)%Np;
+  let delta = (remIdx(bit)-p+Np)%Np; if(delta===0) delta=Np;
+  gsap.to(bh, {p: bh.p+delta, duration:dur, ease:'power2.inOut', overwrite:'auto', onComplete:onDone});
+}
+
+const bhCvs=document.getElementById('bhCanvas'), voltCvs=document.getElementById('voltCanvas');
+const bhCtx=bhCvs.getContext('2d'), vCtx=voltCvs.getContext('2d');
+const voltSamples=new Array(150).fill(0);
+const BH_W=bhCvs.width, BH_H=bhCvs.height, V_W=voltCvs.width, V_H=voltCvs.height;
+function drawBH(){
+  const W=BH_W,H=BH_H; bhCtx.clearRect(0,0,W,H);
+  const padL=58,padR=18,padT=26,padB=34;
+  const X=h=>padL+(h+1.25)/2.5*(W-padL-padR), Y=b=>padT+(1-b/1.05)/2*(H-padT-padB);
+  bhCtx.strokeStyle='rgba(148,184,255,.35)'; bhCtx.lineWidth=1.2;
+  bhCtx.beginPath(); bhCtx.moveTo(X(-1.25),Y(0)); bhCtx.lineTo(X(1.25),Y(0));
+  bhCtx.moveTo(X(0),Y(-1)); bhCtx.lineTo(X(0),Y(1)); bhCtx.stroke();
+  // mốc ±Hc
+  bhCtx.strokeStyle='rgba(255,179,92,.55)'; bhCtx.setLineDash([4,4]);
+  [-0.45,0.45].forEach(h=>{ bhCtx.beginPath(); bhCtx.moveTo(X(h),padT); bhCtx.lineTo(X(h),H-padB); bhCtx.stroke(); });
+  bhCtx.setLineDash([]);
+  bhCtx.strokeStyle='rgba(110,231,216,.95)'; bhCtx.lineWidth=3; bhCtx.beginPath();
+  BH.loop.forEach((pt,i)=>{ const x=X(pt[0]),y=Y(pt[1]); i?bhCtx.lineTo(x,y):bhCtx.moveTo(x,y); });
+  bhCtx.closePath(); bhCtx.stroke();
+  // nhãn
+  bhCtx.fillStyle='rgba(232,238,247,.9)'; bhCtx.font='600 19px IBM Plex Mono';
+  bhCtx.fillText('B (T)', padL-6, padT-8);
+  bhCtx.fillText('H (A/m) →', W-padR-108, H-8);
+  bhCtx.font='17px IBM Plex Mono';
+  bhCtx.fillStyle='#ffb35c'; bhCtx.fillText('+Bᵣ · bit 1', X(0)+12, Y(0.79)-10);
+  bhCtx.fillStyle='#6ea8ff'; bhCtx.fillText('−Bᵣ · bit 0', X(0)+12, Y(-0.79)+26);
+  bhCtx.fillStyle='rgba(255,179,92,.9)'; bhCtx.font='15px IBM Plex Mono';
+  bhCtx.fillText('+H꜀', X(0.45)-14, H-padB+20); bhCtx.fillText('−H꜀', X(-0.45)-18, H-padB+20);
+  bhCtx.fillText('0', X(0)-5, Y(-1.02)+24);
+  // điểm trạng thái
+  const [hx,bx]=bhPoint(pDisplay());
+  bhCtx.fillStyle='#ffb35c'; bhCtx.beginPath(); bhCtx.arc(X(hx),Y(bx),8,0,7); bhCtx.fill();
+  bhCtx.fillStyle='#fff3e0'; bhCtx.beginPath(); bhCtx.arc(X(hx),Y(bx),3.2,0,7); bhCtx.fill();
+}
+function drawVolt(){
+  const v = state.epsMV;
+  voltSamples.push(v); voltSamples.shift();
+  const W=V_W,H=V_H; vCtx.clearRect(0,0,W,H);
+  const y0=H/2, sc=(H/2-22)/70; // 70 mV đầy thang
+  vCtx.strokeStyle='rgba(148,184,255,.3)'; vCtx.lineWidth=1.2;
+  vCtx.beginPath(); vCtx.moveTo(44,y0); vCtx.lineTo(W-8,y0); vCtx.stroke();
+  vCtx.strokeStyle='rgba(255,122,102,.65)'; vCtx.setLineDash([6,5]);
+  [V_THRESH_MV,-V_THRESH_MV].forEach(t=>{ vCtx.beginPath(); vCtx.moveTo(44,y0-t*sc); vCtx.lineTo(W-8,y0-t*sc); vCtx.stroke(); });
+  vCtx.setLineDash([]);
+  vCtx.fillStyle='rgba(255,122,102,.9)'; vCtx.font='15px IBM Plex Mono';
+  vCtx.fillText('READ THRESHOLD', W-150, y0-V_THRESH_MV*sc-7);
+  vCtx.fillStyle='rgba(232,238,247,.9)'; vCtx.font='600 16px IBM Plex Mono';
+  vCtx.fillText('ε (mV)', 4, 20); vCtx.fillText('TIME →', W-84, H-6);
+  vCtx.strokeStyle='#59f2e2'; vCtx.lineWidth=2.6; vCtx.beginPath();
+  voltSamples.forEach((s,i)=>{ const x=44+i/(voltSamples.length-1)*(W-52), y=y0-s*sc;
+    i?vCtx.lineTo(x,y):vCtx.moveTo(x,y); });
+  vCtx.stroke();
+}
+
+/* ================================================================
+   GIAO DIỆN: lưới bit, thẻ lõi đang chọn, trạng thái thao tác
+   ================================================================ */
+const $=id=>document.getElementById(id);
+const els = {
+  num:$('pNum'), title:$('pTitle'), body:$('pBody'), points:$('pPoints'),
+  fWrap:$('pFormulaWrap'), fLabel:$('pFormulaLabel'), formula:$('pFormula'), syms:$('pSyms'),
+  kick:$('gKick'), ghost:$('gTitle'), hint:$('gHint'), panel:$('panel'),
+  annoLine:$('annoLine'), annoA:$('annoDotA'), annoB:$('annoDotB'), annoLabel:$('annoLabel'),
+  fill:$('progressFill'), range:$('explodeRange'), nav:$('stageNav'),
+  bit:$('bitVal'), roFlux:$('roFlux'), roCurr:$('roCurr'), roVolt:$('roVolt'),
+  selAddr:$('selAddr'), selBit:$('selBit'), selFlux:$('selFlux'), selState:$('selState'),
+  status:$('opStatus'), grid:$('bitGrid'), matrixInfo:$('matrixInfo'),
+};
+const actBtns=[$('btnW0'),$('btnW1'),$('btnRead'),$('btnReset'),$('btnDemo')];
+const cells=[];
+for(let i=0;i<N*N;i++){
+  const b=document.createElement('button'); b.className='cell'; b.textContent=bits[i];
+  b.addEventListener('click',()=>selectCore(i)); els.grid.appendChild(b); cells.push(b);
+}
+function addrOf(i){ return 'X: '+(i%N+1)+', Y: '+(Math.floor(i/N)+1); }
+function setStatus(text, warn=false){ els.status.textContent=text; els.status.classList.toggle('warn',warn); }
+function setOpUI(running){
+  state.opRunning=running;
+  actBtns.forEach(b=>b.disabled=running);
+  $('btnRestore').disabled=running;
+}
+function refreshSelectionUI(){
+  const bit=bits[selIdx];
+  els.selAddr.textContent=addrOf(selIdx);
+  els.selBit.textContent=bit; els.selBit.className='sv '+(bit?'amber':'blue');
+  els.selState.innerHTML=bit?'+Φ<sub>r</sub> · positive remanence':'−Φ<sub>r</sub> · negative remanence';
+  els.selState.style.color=bit?'#ffb35c':'#6ea8ff';
+  cells.forEach((c,i)=>{ c.textContent=bits[i]; c.className='cell '+(bits[i]?'b1':'b0')+(i===selIdx?' sel':''); });
+  const ones=bits.reduce((a,b)=>a+b,0);
+  els.matrixInfo.innerHTML=`Selected <b>${addrOf(selIdx)}</b> — value <b>${bit}</b> · Matrix: <b>${ones}/64 ones</b>`;
+  if(selIdx!==HERO_IDX) matHero.color.copy(bits[HERO_IDX]?BIT1_COL:BIT0_COL);
+}
+function selectCore(i){
+  if(state.opRunning){ setStatus('Operation in progress — wait a moment, then pick another core.'); return; }
+  selIdx=i;
+  refreshSelectionUI();
+  tweenBHTo(bits[i], 0.55);
+  /* flash the wiring systems that actually thread this core */
+  [matX,matY,matSense,matInhibit].forEach(m=>gsap.to(m,{emissiveIntensity:0.85,duration:0.25,yoyo:true,repeat:1,ease:'power2.out',
+    onComplete:()=>applyDimming(state.focusArr)}));
+  setStatus(`Core ${addrOf(i)} selected — stored bit ${bits[i]} (${bits[i]?'+Φr':'−Φr'}). Try WRITE 1, WRITE 0 or READ.`);
+}
+function setPendingRestore(on){
+  state.pendingRestore=on;
+  $('btnRestore').classList.toggle('show',on);
+}
+
+/* ================================================================
+   CÁC THAO TÁC VẬT LÝ: GHI 1 / GHI 0 (Inhibit) / ĐỌC (phá hủy)
+   ================================================================ */
+function animDrives(o, dur=0.35){
+  gsap.to(state,{driveLX:o.x??state.driveLX, driveLY:o.y??state.driveLY, driveINH:o.i??state.driveINH,
+    fieldLevel:o.f??state.fieldLevel, duration:dur, ease:'power2.out', overwrite:'auto'});
+}
+function finishOp(setBitTo){
+  if(setBitTo!==null && setBitTo!==undefined){ bits[selIdx]=setBitTo; refreshCoreColors(); }
+  animDrives({x:0,y:0,i:0,f:0},0.4);
+  refreshSelectionUI();
+  setOpUI(false);
+}
+function durS(base){ return base/state.readSpeed; }
+/* partial excursion toward a target remanence, then back (H < Hc: no switch) */
+function tweenBHPartial(targetBit, frac, dur, onDone){
+  const Np=BH.loop.length;
+  let p=((bh.p%Np)+Np)%Np;
+  let delta=(remIdx(targetBit)-p+Np)%Np; if(delta===0)delta=Np;
+  const start=bh.p;
+  gsap.to(bh,{p:start+delta*frac,duration:dur*0.55,ease:'power2.out',overwrite:'auto',onComplete:()=>{
+    gsap.to(bh,{p:start,duration:dur*0.45,ease:'power2.inOut',onComplete:onDone});
+  }});
+}
+function doWrite1(isRestore=false){
+  if(state.opRunning) return;
+  setOpUI(true); setPendingRestore(false);
+  const a=addrOf(selIdx), strong=opHratio()>=1;
+  animDrives({x:1,y:1,i:0,f:strong?1:0.45},0.4);
+  if(!strong){
+    setStatus(`WRITE 1 at ${a}: H = ${opH().toFixed(0)} A/m is below Hc — the B–H point only makes a partial excursion and returns. Raise CURRENT above ~116 mA per wire.`, true);
+    gsap.delayedCall(0.4,()=>tweenBHPartial(1, Math.min(0.85,opHratio()*0.7), durS(1.15), ()=>{
+      setStatus(`No switch at ${a}: below threshold the core keeps bit ${bits[selIdx]}.`, true);
+      finishOp(null);
+    }));
+    return;
+  }
+  setStatus(isRestore
+    ? `RESTORE at ${a}: coincident X+Y current, H > Hc — core latches back to +Φr…`
+    : `WRITE 1 at ${a}: X and Y half-currents add at the crossing — H > Hc, core flips to +Φr…`);
+  gsap.delayedCall(0.4,()=>{
+    tweenBHTo(1, durS(1.15), ()=>{
+      setStatus(isRestore
+        ?`RESTORED: ${a} holds bit 1 again (+Φr).`
+        :`WRITE 1 complete at ${a}: latched at +Φr — it stays even with the current off.`);
+      finishOp(1);
+    });
+  });
+}
+function doWrite0(){
+  if(state.opRunning) return;
+  setOpUI(true); setPendingRestore(false);
+  const a=addrOf(selIdx), strong=opHratio()>=1, was=bits[selIdx];
+  const inhibitPhase=(done)=>{
+    setStatus(`Step 2: INHIBIT carries opposing current — its field cancels X+Y exactly at ${a}, so the core is not written to 1. Half-selected neighbours are unaffected.`);
+    animDrives({x:0.6,y:0.6,i:1,f:0.25},0.45);
+    gsap.delayedCall(durS(1.0),done);
+  };
+  if(was===1){
+    if(strong){
+      setStatus(`WRITE 0 at ${a} — step 1: reset pulse drives the core +Φr → −Φr…`);
+      animDrives({x:0.7,y:0.7,i:0,f:1},0.4);
+      gsap.delayedCall(0.4,()=>tweenBHTo(0,durS(1.1),()=>inhibitPhase(()=>{
+        setStatus(`WRITE 0 complete at ${a}: latched at −Φr (bit 0).`); finishOp(0);
+      })));
+    } else {
+      setStatus(`WRITE 0 at ${a}: reset field below Hc — the core cannot leave +Φr. Partial excursion only…`, true);
+      animDrives({x:0.7,y:0.7,i:0,f:0.45},0.4);
+      gsap.delayedCall(0.4,()=>tweenBHPartial(0, Math.min(0.85,opHratio()*0.7), durS(1.1), ()=>inhibitPhase(()=>{
+        setStatus(`WRITE 0 FAILED at ${a}: bit stays 1 — raise CURRENT above ~116 mA per wire.`, true); finishOp(1);
+      })));
+    }
+  } else {
+    setStatus(`WRITE 0 at ${a}: core already at −Φr. INHIBIT still cancels the X+Y half-currents so it is not written to 1…`);
+    inhibitPhase(()=>{ setStatus(`WRITE 0 complete at ${a}: still bit 0 (−Φr).`); finishOp(0); });
+  }
+}
+function doRead(){
+  if(state.opRunning) return;
+  setOpUI(true);
+  const a=addrOf(selIdx), was=bits[selIdx], strong=opHratio()>=1;
+  animDrives({x:0.85,y:0.85,i:0,f:strong?1:0.45},0.4);
+  if(was===1 && strong){
+    setStatus(`READ ${a}: the select pulse drives the core to the 0 reference — flux collapses +Φr → −Φr, inducing ε on the sense wire…`, true);
+    gsap.delayedCall(0.4,()=>tweenBHTo(0,durS(1.15),()=>{
+      setStatus(`READ RESULT: BIT 1 at ${a} (clear ε pulse). Reading destroyed it — the core is now 0. Press RESTORE to write 1 back.`, true);
+      finishOp(0);
+      setPendingRestore(true);
+    }));
+  } else if(was===1){
+    setStatus(`READ ${a}: current too weak (H < Hc) — flux barely moves, ε stays tiny and bit 1 survives.`, true);
+    gsap.delayedCall(0.4,()=>tweenBHPartial(0, Math.min(0.8,opHratio()*0.65), durS(1.1), ()=>{
+      setStatus(`READ inconclusive at ${a}: no full collapse, nothing destroyed — raise CURRENT and read again.`, true);
+      finishOp(null);
+    }));
+  } else {
+    setStatus(`READ ${a}: core already at the −Φr reference — ΔΦ ≈ 0, so ε ≈ 0. No pulse expected…`);
+    gsap.delayedCall(0.4,()=>{
+      const Np=BH.loop.length;
+      gsap.to(bh,{p:bh.p+10, duration:durS(0.55), ease:'power2.out', overwrite:'auto', onComplete:()=>{
+        gsap.to(bh,{p:bh.p+(Np-10), duration:durS(0.55), ease:'power2.inOut', onComplete:()=>{
+          setStatus(`READ RESULT: BIT 0 at ${a} — no significant ε pulse, and the 0 state is not destroyed.`);
+          finishOp(null);
+        }});
+      }});
+    });
+  }
+}
+$('btnW1').addEventListener('click',()=>doWrite1(false));
+$('btnW0').addEventListener('click',()=>doWrite0());
+$('btnRead').addEventListener('click',()=>doRead());
+$('btnRestore').addEventListener('click',()=>doWrite1(true));
+$('btnReset').addEventListener('click',()=>{
+  if(state.opRunning) return;
+  bits.fill(0); setPendingRestore(false);
+  refreshCoreColors(); refreshSelectionUI();
+  tweenBHTo(0,0.7);
+  setStatus('Matrix reset: all 64 cores now hold bit 0 (−Φr).');
+});
+/* Demo current: below Hc nothing flips; above Hc the core switches and STAYS switched */
+function demoMaybeSwitch(){
+  if(!state.demoOn || state.opRunning) return;
+  if(opHratio()>=1 && bits[selIdx]===0){
+    setOpUI(true);
+    animDrives({x:1,y:1,i:0,f:1},0.4);
+    setStatus(`Demo current exceeds Hc — the selected core flips to 1… and stays there when the current is removed (remanence).`, true);
+    gsap.delayedCall(0.4,()=>tweenBHTo(1,durS(1.0),()=>{
+      setStatus(`H > Hc flipped the core. Now switch the demo OFF — the magnetization remains. That persistence is the memory.`);
+      finishOp(1);
+    }));
+  }
+}
+$('btnDemo').addEventListener('click',()=>{
+  if(state.opRunning) return;
+  state.demoOn=!state.demoOn;
+  $('btnDemo').classList.toggle('on',state.demoOn);
+  $('btnDemo').textContent=state.demoOn?'DEMO CURRENT: ON':'DEMO CURRENT: OFF';
+  gsap.to(state,{demoSmooth:state.demoOn?1:0,duration:0.6,ease:'power2.out',overwrite:'auto'});
+  if(state.demoOn){
+    const hr=opHratio();
+    setStatus(hr>=1
+      ?`Demo current ON at ${state.Iwire} mA/wire: H = ${opH().toFixed(0)} A/m > Hc — watch the core flip to 1.`
+      :`Demo current ON at ${state.Iwire} mA/wire: H = ${opH().toFixed(0)} A/m < Hc — charges run, the B–H dot only excursions slightly, nothing flips. Raise CURRENT past ~116 mA.`);
+    demoMaybeSwitch();
+  } else setStatus('Demo current OFF: H → 0, the dot returns exactly to ±Br — the stored bit is untouched. That persistence is the memory.');
+});
+/* Physics parameter sliders — I and H stay linked by H ≈ NI/lm */
+const paramI=$('paramI'), paramH=$('paramH'), paramSpeed=$('paramSpeed');
+function syncParamLabels(){
+  $('paramIv').textContent=Math.round(state.Iwire)+' mA';
+  $('paramHv').textContent=opH().toFixed(0)+' A/m';
+  $('paramSv').textContent=state.readSpeed.toFixed(1)+'×';
+}
+function onCurrentChanged(from){
+  if(from==='I'){ paramH.value=opH().toFixed(1); }
+  else { state.Iwire=Math.min(300, Math.round(+paramH.value/(2*H_PER_MA))); paramI.value=state.Iwire; }
+  syncParamLabels();
+  if(state.demoOn && !state.opRunning){
+    if(opHratio()>=1 && bits[selIdx]===0) demoMaybeSwitch();
+    else if(!state.opRunning) setStatus(`Demo: I = ${Math.round(state.Iwire)} mA/wire → H = ${opH().toFixed(0)} A/m ${opHratio()>=1?'>':'<'} Hc — ${opHratio()>=1?'above threshold.':'below threshold, core holds its state.'}`);
+  }
+}
+paramI.addEventListener('input',()=>{ state.Iwire=+paramI.value; onCurrentChanged('I'); });
+paramH.addEventListener('input',()=>{ onCurrentChanged('H'); });
+paramSpeed.addEventListener('input',()=>{ state.readSpeed=+paramSpeed.value; syncParamLabels(); });
+syncParamLabels();
+/* Wire view isolation */
+const WIRE_KEYS=['x','y','sense','inhibit'];
+function setWireView(mode){
+  state.wireView=mode;
+  document.querySelectorAll('.wvBtn').forEach(b=>b.classList.toggle('active', b.dataset.wire===mode));
+  applyDimming(state.focusArr);
+}
+document.querySelectorAll('.wvBtn').forEach(b=>b.addEventListener('click',()=>setWireView(b.dataset.wire)));
+
+/* chọn lõi bằng chuột trên mô hình 3D */
+const ray=new THREE.Raycaster(), ptr=new THREE.Vector2();
+let downXY=null;
+renderer.domElement.addEventListener('pointerdown',e=>{ downXY=[e.clientX,e.clientY]; });
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!downXY) return;
+  const moved=Math.hypot(e.clientX-downXY[0], e.clientY-downXY[1]); downXY=null;
+  if(moved>6) return;
+  ptr.set((e.clientX/innerWidth)*2-1, -(e.clientY/innerHeight)*2+1);
+  ray.setFromCamera(ptr,camera);
+  const hits=ray.intersectObjects([heroMesh,coreInst],false);
+  if(hits.length){
+    const h=hits[0];
+    if(h.object===heroMesh) selectCore(HERO_IDX);
+    else if(h.instanceId!==undefined && h.instanceId!==HERO_IDX) selectCore(h.instanceId);
+  }
+});
+
+/* ================================================================
+   SCROLL 9 CHẶNG + CAMERA + DIM
+   ================================================================ */
+STAGES.forEach((s,i)=>{
+  const b=document.createElement('button'); b.className='navBtn'; b.dataset.i=i;
+  b.innerHTML=`<span class="n">0${i+1}</span><span class="lbl">${s.nav}</span>`;
+  b.addEventListener('click',()=>scrollToStage(i));
+  els.nav.appendChild(b);
+});
+const navBtns=[...els.nav.children];
+function scrollToStage(i){
+  const sec=document.querySelector(`section[data-stage="${i}"]`);
+  if(sec) sec.scrollIntoView({behavior:'smooth'});
+}
+function applyDimming(focusArr){
+  state.focusArr=focusArr;
+  const mode=state.wireView||'all';
+  Object.keys(GROUP_MATS).forEach(k=>{
+    let target = (!focusArr || focusArr.includes(k))? 1 : 0.16;
+    if(WIRE_KEYS.includes(k) && mode!=='all') target = (k===mode)? 1 : 0.10;
+    GROUP_MATS[k].forEach(m=>gsap.to(m,{opacity:target,duration:0.9,ease:'power2.out',overwrite:'auto'}));
+  });
+  Object.entries({x:matX,y:matY,sense:matSense,inhibit:matInhibit}).forEach(([k,m])=>{
+    const inFocus = !focusArr || focusArr.includes(k);
+    const e = (mode!=='all' && k!==mode)? 0.02 : (inFocus? 0.5 : 0.06);
+    gsap.to(m,{emissiveIntensity:e,duration:0.9,ease:'power2.out',overwrite:'auto'});
+  });
+  Object.entries(labelMats).forEach(([k,m])=>{
+    const t = (mode!=='all')? (k===mode? 0.95 : 0.12) : ((!focusArr||focusArr.includes(k))? 0.95 : 0.18);
+    gsap.to(m,{opacity:t,duration:0.9,ease:'power2.out',overwrite:'auto'});
+  });
+}
+let currentStage=-1;
+function setStage(i){
+  if(i===currentStage) return; currentStage=i; state.stage=i;
+  const S=STAGES[i];
+  const swapContent=()=>{
+    els.num.textContent=`STAGE 0${i+1} / 09`;
+    els.title.textContent=S.title; els.body.innerHTML=S.body;
+    els.kick.textContent=S.kick; els.ghost.innerHTML=S.ghost; els.hint.textContent=S.hint;
+    if(S.formula){
+      els.fWrap.style.display='block';
+      els.formula.innerHTML=S.formula.html;
+      els.syms.innerHTML=S.formula.syms.map(s=>`<div class="sym"><span class="s">${s[0]}</span><span>${s[1]}</span></div>`).join('');
+    } else els.fWrap.style.display='none';
+    els.points.innerHTML=S.points.map(s=>`<div class="spec"><span class="k">${s[0]}</span><span class="v">${s[1]}</span></div>`).join('');
+  };
+  if(currentStage===0 && i===0 && els.title.textContent===''){ swapContent(); }
+  else gsap.to(els.panel,{opacity:0.25,duration:0.18,ease:'power2.in',overwrite:'auto',onComplete:()=>{
+    swapContent();
+    gsap.to(els.panel,{opacity:1,duration:0.35,ease:'power3.out'});
+  }});
+  gsap.fromTo([els.ghost,els.kick],{opacity:0,y:14},{opacity:1,y:0,duration:0.6,ease:'power3.out',stagger:0.05});
+  navBtns.forEach((b,j)=>{ b.classList.toggle('active',j===i); b.classList.toggle('done',j<i); });
+  state.manual=false;
+  gsap.to(state,{t:EXPLODE_BY_STAGE[i],duration:2.0,ease:'power3.inOut',overwrite:'auto'});
+  gsap.to(state,{hero:HERO_BY_STAGE[i],duration:1.8,ease:'power3.inOut',overwrite:'auto'});
+  gsap.to(state,{field:FIELD_BY_STAGE[i],duration:1.2,ease:'power2.out',overwrite:'auto'});
+  applyDimming(FOCUS_BY_STAGE[i]);
+  if(state.cinematic){
+    const c=CAMS[i];
+    controls.enabled=false;
+    gsap.to(camera.position,{x:c.p[0],y:c.p[1],z:c.p[2],duration:2.1,ease:'power3.inOut',overwrite:'auto',
+      onComplete:()=>{ if(state.cinematic) controls.enabled=true; }});
+    gsap.to(controls.target,{x:c.t[0],y:c.t[1],z:c.t[2],duration:2.1,ease:'power3.inOut',overwrite:'auto'});
+  }
+  const f=(FOCUS_BY_STAGE[i]||[])[0];
+  els.annoLabel.textContent = f? ANNO_NAME[f] : '';
+  $('hintDrag').style.opacity = i===0?1:0;
+}
+gsap.registerPlugin(ScrollTrigger);
+document.querySelectorAll('#scroll section').forEach(sec=>{
+  const i=+sec.dataset.stage;
+  ScrollTrigger.create({trigger:sec,start:'top 55%',end:'bottom 55%',
+    onEnter:()=>setStage(i), onEnterBack:()=>setStage(i)});
+});
+
+/* ================================================================
+   ĐIỀU KHIỂN GIAO DIỆN
+   ================================================================ */
+let tourTimer=null;
+const btnTour=$('btnTour');
+function stopTour(){ if(tourTimer){clearInterval(tourTimer);tourTimer=null;btnTour.classList.remove('active');btnTour.innerHTML='▶ AUTO TOUR';} }
+btnTour.addEventListener('click',()=>{
+  if(tourTimer){ stopTour(); return; }
+  btnTour.classList.add('active'); btnTour.innerHTML='❚❚ TOURING';
+  let next=(currentStage>=8||currentStage<0)?0:currentStage+1;
+  scrollToStage(next);
+  tourTimer=setInterval(()=>{
+    if(currentStage>=8){ stopTour(); return; }
+    scrollToStage(currentStage+1);
+  },5600);
+});
+$('btnReplay').addEventListener('click',()=>{ stopTour(); scrollToStage(0); });
+$('btnAssemble').addEventListener('click',()=>{ stopTour(); scrollToStage(8); });
+const btnCam=$('btnCam');
+btnCam.addEventListener('click',()=>{
+  state.cinematic=!state.cinematic;
+  btnCam.classList.toggle('active',state.cinematic);
+  if(!state.cinematic){ gsap.killTweensOf(camera.position); gsap.killTweensOf(controls.target); controls.enabled=true; }
+  else { const s=currentStage; currentStage=-1; setStage(Math.max(0,s)); }
+});
+renderer.domElement.addEventListener('pointerdown',()=>{
+  if(state.cinematic){ state.cinematic=false; btnCam.classList.remove('active');
+    gsap.killTweensOf(camera.position); gsap.killTweensOf(controls.target); controls.enabled=true; }
+});
+els.range.addEventListener('input',e=>{
+  state.manual=true; gsap.killTweensOf(state,'t');
+  state.t = e.target.value/100;
+});
+const btnCollapse=$('btnCollapse');
+function setCollapsed(on){
+  els.panel.classList.toggle('collapsed',on);
+  btnCollapse.textContent=on?'▼ EXPAND':'▲ COLLAPSE';
+}
+btnCollapse.addEventListener('click',()=>setCollapsed(!els.panel.classList.contains('collapsed')));
+if(innerWidth<820) setCollapsed(true);
+
+/* ================================================================
+   CHÚ THÍCH 3D → PANEL
+   ================================================================ */
+const v3=new THREE.Vector3();
+function updateAnnotation(){
+  const f=(FOCUS_BY_STAGE[state.stage]||[])[0];
+  const show = !!f && state.stage<=5;
+  [els.annoLine,els.annoA,els.annoB].forEach(el=>el.setAttribute('opacity', show?1:0));
+  els.annoLabel.style.opacity = show?1:0;
+  if(!show) return;
+  ANCHORS[f].getWorldPosition(v3); v3.project(camera);
+  if(v3.z>1){ [els.annoLine,els.annoA,els.annoB].forEach(el=>el.setAttribute('opacity',0)); els.annoLabel.style.opacity=0; return; }
+  const sx=(v3.x*0.5+0.5)*innerWidth, sy=(-v3.y*0.5+0.5)*innerHeight;
+  const r=els.panel.getBoundingClientRect();
+  const px = innerWidth<820? sx : r.left, py = innerWidth<820? r.top+60 : r.top+r.height*0.3;
+  els.annoLine.setAttribute('x1',sx); els.annoLine.setAttribute('y1',sy);
+  els.annoLine.setAttribute('x2',px); els.annoLine.setAttribute('y2',py);
+  els.annoA.setAttribute('cx',sx); els.annoA.setAttribute('cy',sy);
+  els.annoB.setAttribute('cx',px); els.annoB.setAttribute('cy',py);
+  els.annoLabel.style.left=sx+'px'; els.annoLabel.style.top=sy+'px';
+}
+
+/* ================================================================
+   VÒNG LẶP CHÍNH — ε tính từ dΦ/dt THỰC của mô phỏng
+   ================================================================ */
+const clock=new THREE.Clock();
+let prevPhi=fluxAt(pDisplay()), readoutClock=0;
+/* Flux-direction arrows: colour + circulation follow the actual flux sign
+   of the selected core (remanence); brightness follows applied current, so
+   arrows persist (dimmer) with the current off — cutting current ≠ demagnetizing. */
+function updateFieldVisual(dt){
+  const [,bnNow]=bhPoint(pDisplay());
+  const fNorm=Math.max(-1,Math.min(1,bnNow/0.96));
+  const mix=(fNorm+1)/2;
+  matField.color.lerpColors(FIELD_B_COL, FIELD_A_COL, mix);
+  matArrow.color.lerpColors(FIELD_B_COL, FIELD_A_COL, mix);
+  const fieldDrive=Math.max(state.fieldLevel, Math.min(opHratio(),1.4)*state.demoSmooth, state.opRunning?0.8:0);
+  const fVis=Math.max(0,Math.min(1,state.field))*(0.38+0.62*Math.min(1,fieldDrive));
+  matField.opacity=fVis*0.95; matArrow.opacity=fVis;
+  fieldLabelSprite.material.opacity=fVis*0.98;
+  fieldGroup.visible=fVis>0.02;
+  const targetSpeed=Math.sign(fNorm)*Math.min(1,Math.abs(fNorm)*1.7)*(0.012+0.05*fieldDrive);
+  state.fieldSpeed=(state.fieldSpeed||0)+(targetSpeed-(state.fieldSpeed||0))*Math.min(1,dt*3.5);
+  state.fieldPhase=(state.fieldPhase||0)+state.fieldSpeed*dt;
+  if(fieldGroup.visible){
+    fieldArrows.forEach((cone,i)=>{
+      const u=((i/fieldArrows.length + state.fieldPhase)%1+1)%1;
+      cone.position.copy(fieldCurve.getPointAt(u));
+      const tan=fieldCurve.getTangentAt(u);
+      if(state.fieldSpeed<0) tan.negate();
+      cone.quaternion.setFromUnitVectors(_upV, tan.normalize());
+    });
+  }
+  if(Math.abs(fNorm)>0.25){
+    const disp=fNorm>0?1:0;
+    if(state.fieldBitDisp!==disp){
+      state.fieldBitDisp=disp;
+      fieldLabelSprite.material.map=disp?fieldTexA:fieldTexB;
+      fieldLabelSprite.material.needsUpdate=true;
+    }
+  }
+}
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(Math.max(clock.getDelta(),1/240),0.05), now=performance.now();
+  const st=state.stage;
+  if(st===0 || st===8) assembly.rotation.y += dt*0.06;
+  else assembly.rotation.y += (Math.round(assembly.rotation.y/(Math.PI*2))*Math.PI*2 - assembly.rotation.y)*dt*0.4;
+
+  updateAssembly();
+
+  /* Φ hiện tại và ε = −Ns·dΦ/dt (Ns=1 vòng dây đọc) */
+  const phiNow=fluxAt(pDisplay());
+  const dPhiDt=(phiNow-prevPhi)/dt; prevPhi=phiNow;
+  state.epsMV = -dPhiDt*V_SCALE*1000;
+  if(!isFinite(state.epsMV)) state.epsMV=0;
+
+  /* màu lõi hero: theo B khi đang chọn hero, theo bit của nó khi không */
+  if(selIdx===HERO_IDX){
+    const [,bn]=bhPoint(pDisplay());
+    const f=(bn/0.96)*0.5+0.5;
+    matHero.color.lerpColors(BIT0_COL,BIT1_COL,f);
+    matHero.emissiveIntensity=0.18+state.fieldLevel*0.4;
+  } else {
+    matHero.emissiveIntensity=0.12;
+  }
+
+  updateFieldVisual(dt);
+  selMarker.scale.setScalar(1+Math.sin(now*0.005)*0.07);
+
+  /* charge carriers run along the woven curves of the selected row/column */
+  const selR=Math.floor(selIdx/N), selC=selIdx%N;
+  const curVis=Math.min(1, state.Iwire/150);
+  const xVis=Math.max(state.driveLX, state.demoOn?state.demoSmooth:0)*curVis;
+  const yVis=Math.max(state.driveLY, state.demoOn?state.demoSmooth:0)*curVis;
+  chargesX.mat.opacity=xVis*0.95; chargesY.mat.opacity=yVis*0.95;
+  chargesX.data.forEach((d,i)=>{
+    d.u=(d.u + dt*0.14*d.sp*(0.25+xVis))%1;
+    const curve=d.main? xCurves[selR] : xCurves[d.lane];
+    dummy.position.copy(curve.getPointAt(d.u));
+    dummy.rotation.set(0,0,0); dummy.scale.setScalar(1); dummy.updateMatrix();
+    chargesX.inst.setMatrixAt(i,dummy.matrix);
+  });
+  chargesX.inst.instanceMatrix.needsUpdate=true;
+  chargesY.data.forEach((d,i)=>{
+    d.u=(d.u + dt*0.14*d.sp*(0.25+yVis))%1;
+    const curve=d.main? yCurves[selC] : yCurves[d.lane];
+    dummy.position.copy(curve.getPointAt(d.u));
+    dummy.rotation.set(0,0,0); dummy.scale.setScalar(1); dummy.updateMatrix();
+    chargesY.inst.setMatrixAt(i,dummy.matrix);
+  });
+  chargesY.inst.instanceMatrix.needsUpdate=true;
+
+  /* hạt Inhibit + xung dây đọc */
+  inhCharges.mat.opacity=state.driveINH*0.95;
+  inhCharges.us.forEach((u,i)=>{
+    const uu=(u + (now*0.00012*state.driveINH))%1;
+    const pt=inhibitCurve.getPointAt(uu);
+    dummy.position.copy(pt); dummy.rotation.set(0,0,0); dummy.scale.setScalar(1); dummy.updateMatrix();
+    inhCharges.inst.setMatrixAt(i,dummy.matrix);
+  });
+  inhCharges.inst.instanceMatrix.needsUpdate=true;
+  const epsN=Math.min(1,Math.abs(state.epsMV)/45);
+  if(epsN>0.03 && (state.opRunning)){
+    const u=((now/1000)%2.2)/2.2;
+    sensePulse.material.opacity=epsN*0.95;
+    sensePulse.position.copy(senseCurve.getPointAt(u));
+  } else sensePulse.material.opacity=0;
+  if(FOCUS_BY_STAGE[st] && FOCUS_BY_STAGE[st].includes('sense')) matSense.emissiveIntensity=0.3+epsN*0.7;
+  else if(!state.opRunning) matSense.emissiveIntensity=0.08;
+
+  /* đồ thị + số đọc (tất cả tính từ trạng thái, không ngẫu nhiên) */
+  drawBH(); drawVolt();
+  readoutClock+=dt;
+  if(readoutClock>0.12){
+    readoutClock=0;
+    const phiNw=phiNow*1e9;
+    els.selFlux.textContent=(phiNw>=0?'+':'')+phiNw.toFixed(1)+' nWb';
+    els.roFlux.textContent=phiNw.toFixed(1);
+    els.bit.textContent='BIT '+(bits[selIdx]? '1 · +Φᵣ':'0 · −Φᵣ');
+    els.bit.style.color=bits[selIdx]? '#ffb35c':'#6ea8ff';
+    const iPeak=Math.max(state.driveLX,state.driveLY);
+    els.roCurr.textContent=String(Math.round(state.opRunning? iPeak*state.Iwire : state.demoSmooth*state.Iwire));
+    els.roVolt.textContent=(state.epsMV>=0?'+':'')+state.epsMV.toFixed(1);
+    els.roVolt.style.color=Math.abs(state.epsMV)>=V_THRESH_MV? '#59f2e2':'#fff';
+  }
+
+  const max=document.documentElement.scrollHeight-innerHeight;
+  els.fill.style.width=((max>0? scrollY/max:0)*100)+'%';
+  if(!state.manual) els.range.value=Math.round(state.t*100);
+
+  controls.update();
+  updateAnnotation();
+  renderer.render(scene,camera);
+}
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+
+/* khởi tạo */
+bh.p = remIdx(bits[HERO_IDX]);
+refreshSelectionUI();
+setStage(0);
+window.__mem = { state, renderer, scene, camera, controls, bits, BH, bh, xCurves, yCurves, senseCurve, inhibitCurve, GROUP_MATS, fieldArrows, fieldCurve, updateFieldVisual, labelMats,
+  get sel(){return selIdx;}, selectCore, doWrite0, doWrite1, doRead, setWireView,
+  fluxNow:()=>fluxAt(pDisplay())*1e9, epsNow:()=>state.epsMV, opHratio,
+  renderOnce:()=>{ updateAssembly(); drawBH(); drawVolt(); renderer.render(scene,camera); } };
+animate();
+</script>
+</body>
+</html>
